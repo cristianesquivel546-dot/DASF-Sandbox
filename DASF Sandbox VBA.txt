@@ -1,0 +1,354 @@
+Sub GenerateLastStatusReport()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Sheet1")
+    
+    ' Insert ID# column and set header
+    ws.Columns("A").Insert Shift:=xlToRight
+    ws.Range("A1").Value = "ID#"
+    
+    Dim colSDN As Long, colAAC As Long, colSupp As Long, colRIC As Long
+    Dim colQTY As Long, colBalance As Long, colDIC As Long, colStatusCode As Long
+    Dim colStatusDate As Long, colESD As Long, colCreated As Long
+    Dim colAge As Long
+    
+    colSDN = FindHeaderColumn(ws, "Standard Document Number")
+    colAAC = FindHeaderColumn(ws, "AAC")
+    colSupp = FindHeaderColumn(ws, "Supplementary Address")
+    colRIC = FindHeaderColumn(ws, "RIC")
+    colQTY = FindHeaderColumn(ws, "QTY")
+    colBalance = FindHeaderColumn(ws, "Balance")
+    colDIC = FindHeaderColumn(ws, "DIC")
+    colStatusCode = FindHeaderColumn(ws, "Status Code")
+    colStatusDate = FindHeaderColumn(ws, "Status Date")
+    colESD = FindHeaderColumn(ws, "Estimated Shipping Date")
+    colCreated = FindHeaderColumn(ws, "Created YYYYDDD")
+    
+    If colSDN = 0 Then colSDN = 3
+    If colAAC = 0 Then colAAC = 4
+    If colSupp = 0 Then colSupp = 23
+    If colRIC = 0 Then colRIC = 11
+    If colQTY = 0 Then colQTY = 5
+    If colBalance = 0 Then colBalance = 10
+    If colDIC = 0 Then colDIC = 14
+    If colStatusCode = 0 Then colStatusCode = 18
+    If colStatusDate = 0 Then colStatusDate = 12
+    If colESD = 0 Then colESD = 33
+    If colCreated = 0 Then colCreated = 2
+    
+    Dim lastRow As Long
+    lastRow = ws.Cells(ws.Rows.Count, colSDN).End(xlUp).Row
+    
+    Dim i As Long
+    For i = 2 To lastRow
+        ws.Range("A" & i).Value = i - 1
+    Next i
+    
+    Dim dict As Object
+    Set dict = CreateObject("Scripting.Dictionary")
+    
+    For i = 2 To lastRow
+        Dim docNum As String
+        docNum = Trim(CStr(ws.Cells(i, colSDN).Value))
+        If docNum <> "" Then
+            If Not dict.Exists(docNum) Then
+                dict.Add docNum, i
+            ElseIf i > dict(docNum) Then
+                dict(docNum) = i
+            End If
+        End If
+    Next i
+    
+    Dim newWs As Worksheet
+    Set newWs = ThisWorkbook.Sheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.Count))
+    newWs.Name = "Last Status"
+    ws.Rows(1).Copy newWs.Rows(1)
+    
+    Dim key As Variant
+    Dim rowNum As Long
+    rowNum = 2
+    For Each key In dict.Keys
+        Dim maxRow As Long
+        maxRow = dict(key)
+        ws.Rows(maxRow).Copy newWs.Rows(rowNum)
+        rowNum = rowNum + 1
+    Next key
+    
+    ws.Name = "DASF"
+    
+    Dim valWs As Worksheet
+    Set valWs = ThisWorkbook.Sheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.Count))
+    valWs.Name = "Validation Record"
+    
+    valWs.Range("A1").Value = "Created YYYYDDD"
+    valWs.Range("B1").Value = "Standard Document Number"
+    valWs.Range("C1").Value = "AAC"
+    valWs.Range("D1").Value = "Supplementary Address"
+    valWs.Range("E1").Value = "RIC"
+    valWs.Range("F1").Value = "QTY"
+    valWs.Range("G1").Value = "Balance"
+    valWs.Range("H1").Value = "DIC"
+    valWs.Range("I1").Value = "Status Code"
+    valWs.Range("J1").Value = "Status Date"
+    valWs.Range("K1").Value = "Estimated Shipping Date"
+    valWs.Range("L1").Value = "Status Type"
+    valWs.Range("M1").Value = "Contacted Y/N"
+    valWs.Range("N1").Value = "Age in Days"
+    valWs.Range("O1").Value = "Notes"
+    
+    rowNum = 2
+    For Each key In dict.Keys
+        maxRow = dict(key)
+        
+        Dim createdYYYYDDD As String
+        createdYYYYDDD = Trim(CStr(ws.Cells(maxRow, colCreated).Value))
+        Dim createdDate As Date
+        If Len(createdYYYYDDD) = 7 And IsNumeric(createdYYYYDDD) Then
+            createdDate = DateSerial(CInt(Left(createdYYYYDDD, 4)), 1, CInt(Mid(createdYYYYDDD, 5, 3)))
+            valWs.Cells(rowNum, 1).Value = Format(createdDate, "mm/dd/yyyy")
+        Else
+            valWs.Cells(rowNum, 1).Value = ""
+            createdDate = 0
+        End If
+        
+        valWs.Cells(rowNum, 2).Value = ws.Cells(maxRow, colSDN).Value
+        valWs.Cells(rowNum, 3).Value = ws.Cells(maxRow, colAAC).Value
+        valWs.Cells(rowNum, 4).Value = ws.Cells(maxRow, colSupp).Value
+        valWs.Cells(rowNum, 5).Value = ws.Cells(maxRow, colRIC).Value
+        valWs.Cells(rowNum, 6).Value = ws.Cells(maxRow, colQTY).Value
+        valWs.Cells(rowNum, 7).Value = ws.Cells(maxRow, colBalance).Value
+        valWs.Cells(rowNum, 8).Value = ws.Cells(maxRow, colDIC).Value
+        valWs.Cells(rowNum, 9).Value = ws.Cells(maxRow, colStatusCode).Value
+        valWs.Cells(rowNum, 10).Value = ws.Cells(maxRow, colStatusDate).Value
+        valWs.Cells(rowNum, 11).Value = ws.Cells(maxRow, colESD).Value
+        
+        Dim statusType As String
+        Dim aac As String, suppAddr As String, dic As String, statusCode As String
+        Dim esd As Variant, ageDays As Long
+        aac = Trim(CStr(ws.Cells(maxRow, colAAC).Value))
+        suppAddr = Trim(CStr(ws.Cells(maxRow, colSupp).Value))
+        dic = Trim(CStr(ws.Cells(maxRow, colDIC).Value))
+        statusCode = Trim(CStr(ws.Cells(maxRow, colStatusCode).Value))
+        esd = ws.Cells(maxRow, colESD).Value
+        ageDays = 0
+        If createdDate <> 0 Then ageDays = DateDiff("d", createdDate, Date)
+        
+        If statusCode = "A0A" Then
+            statusType = "LSM"
+        Else
+            Dim isIncoming As Boolean
+            Dim organicAACs As Variant
+            organicAACs = Array("M38004", "M95000", "MMSA29", "MMSA52", "MMSA72", "MMSA81", "MMSA92", "MMCGG1", "MMRFF3", "MMKFF4")
+            isIncoming = False
+            Dim j As Long
+            For j = LBound(organicAACs) To UBound(organicAACs)
+                If aac = organicAACs(j) Then
+                    isIncoming = True
+                    Exit For
+                End If
+            Next j
+            If Not isIncoming Then
+                If Left(suppAddr, 1) = "Y" Or InStr(",M38004,M95000,MMSA29,MMSA52,MMSA72,MMSA81,MMSA92,MMCGG1,MMRFF3,MMKFF4,", "," & suppAddr & ",") > 0 Then
+                    isIncoming = True
+                End If
+            End If
+            Dim hasAS1 As Boolean
+            hasAS1 = InStr(dic, "AS1") > 0
+            If esd <> "" And esd > Date Then
+                statusType = "Valid"
+            ElseIf esd = "" And ageDays > 2 Then
+                statusType = "Other Problem"
+            ElseIf hasAS1 Then
+                If isIncoming Then
+                    If ageDays >= 30 Then
+                        statusType = "ISD"
+                    Else
+                        statusType = "Valid"
+                    End If
+                Else
+                    If ageDays < 60 Then
+                        statusType = "OSD"
+                    Else
+                        statusType = "Valid"
+                    End If
+                End If
+            Else
+                statusType = "Valid"
+            End If
+        End If
+        
+        valWs.Cells(rowNum, 12).Value = statusType
+        If createdDate <> 0 Then
+            valWs.Cells(rowNum, 14).Value = ageDays
+        Else
+            valWs.Cells(rowNum, 14).Value = ""
+        End If
+        rowNum = rowNum + 1
+    Next key
+    
+    Dim summWs As Worksheet
+    Set summWs = ThisWorkbook.Sheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.Count))
+    summWs.Name = "Data Summary"
+    
+    summWs.Range("A1").Value = "Remarks"
+    summWs.Range("B1").Value = "Qty"
+    summWs.Range("C1").Value = "% of Total Items"
+    
+    Dim totalSDNs As Long, problemSDNs As Long, lsmCount As Long, isdCount As Long
+    Dim osdCount As Long, otherCount As Long, under30 As Long, bet30to90 As Long, over90 As Long
+    totalSDNs = dict.Count
+    
+    For i = 2 To valWs.Cells(valWs.Rows.Count, "L").End(xlUp).Row
+        Dim sType As String
+        sType = Trim(CStr(valWs.Cells(i, 12).Value))
+        Dim agVal As Long
+        agVal = valWs.Cells(i, 14).Value
+        If sType = "LSM" Then
+            lsmCount = lsmCount + 1
+            problemSDNs = problemSDNs + 1
+        ElseIf sType = "ISD" Then
+            isdCount = isdCount + 1
+            problemSDNs = problemSDNs + 1
+        ElseIf sType = "OSD" Then
+            osdCount = osdCount + 1
+            problemSDNs = problemSDNs + 1
+        ElseIf sType = "Other Problem" Then
+            otherCount = otherCount + 1
+            problemSDNs = problemSDNs + 1
+        End If
+        If agVal < 30 Then
+            under30 = under30 + 1
+        ElseIf agVal >= 30 And agVal < 90 Then
+            bet30to90 = bet30to90 + 1
+        ElseIf agVal >= 90 Then
+            over90 = over90 + 1
+        End If
+    Next i
+    
+    summWs.Range("A2").Value = "Total SDNs"
+    summWs.Range("B2").Value = totalSDNs
+    If totalSDNs > 0 Then summWs.Range("C2").Value = 100
+    summWs.Range("A3").Value = "Problem SDNs Identified"
+    summWs.Range("B3").Value = problemSDNs
+    If totalSDNs > 0 Then summWs.Range("C3").Value = (problemSDNs / totalSDNs) * 100
+    summWs.Range("A4").Value = "LSM SDNs"
+    summWs.Range("B4").Value = lsmCount
+    If totalSDNs > 0 Then summWs.Range("C4").Value = (lsmCount / totalSDNs) * 100
+    summWs.Range("A5").Value = "ISD SDNs"
+    summWs.Range("B5").Value = isdCount
+    If totalSDNs > 0 Then summWs.Range("C5").Value = (isdCount / totalSDNs) * 100
+    summWs.Range("A6").Value = "OSD SDNs"
+    summWs.Range("B6").Value = osdCount
+    If totalSDNs > 0 Then summWs.Range("C6").Value = (osdCount / totalSDNs) * 100
+    summWs.Range("A7").Value = "Other Problem SDNs"
+    summWs.Range("B7").Value = otherCount
+    If totalSDNs > 0 Then summWs.Range("C7").Value = (otherCount / totalSDNs) * 100
+    summWs.Range("A8").Value = "SDNs <30 Days"
+    summWs.Range("B8").Value = under30
+    If totalSDNs > 0 Then summWs.Range("C8").Value = (under30 / totalSDNs) * 100
+    summWs.Range("A9").Value = "SDNs 30<90 Days"
+    summWs.Range("B9").Value = bet30to90
+    If totalSDNs > 0 Then summWs.Range("C9").Value = (bet30to90 / totalSDNs) * 100
+    summWs.Range("A10").Value = "SDNs +90 Days"
+    summWs.Range("B10").Value = over90
+    If totalSDNs > 0 Then summWs.Range("C10").Value = (over90 / totalSDNs) * 100
+    summWs.Range("A11").Value = "DASF Health"
+    Dim validSDNs As Long
+    validSDNs = totalSDNs - problemSDNs
+    summWs.Range("B11").Value = validSDNs & " / " & totalSDNs
+    If totalSDNs > 0 Then summWs.Range("C11").Value = (validSDNs / totalSDNs) * 100
+    
+    Dim conWs As Worksheet
+    Set conWs = ThisWorkbook.Sheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.Count))
+    conWs.Name = "Location"
+    
+    conWs.Range("A1").Value = "Standard Document Number"
+    conWs.Range("B1").Value = "AAC"
+    conWs.Range("C1").Value = "Supplementary Address"
+    conWs.Range("D1").Value = "Location"
+    
+    Dim aacWb As Workbook
+    Dim aacWs As Worksheet
+    Dim aacFilePath As String
+    aacFilePath = ThisWorkbook.Path & "\AAC Report Modified.xlsx"
+    
+    On Error Resume Next
+    Set aacWb = Workbooks.Open(aacFilePath)
+    On Error GoTo 0
+    If aacWb Is Nothing Then
+        MsgBox "AAC Report Modified.xlsx not found at " & aacFilePath
+        Exit Sub
+    End If
+    
+    Set aacWs = aacWb.Sheets(1)
+    
+    Dim colDODAAC As Long, colT1_CITY As Long
+    colDODAAC = FindHeaderColumn(aacWs, "DODAAC")
+    colT1_CITY = FindHeaderColumn(aacWs, "T1_CITY")
+    If colDODAAC = 0 Then colDODAAC = 1
+    If colT1_CITY = 0 Then colT1_CITY = 25
+    
+    rowNum = 2
+    Dim aacLocation As String, suppLocation As String, finalLocation As String
+    For Each key In dict.Keys
+        maxRow = dict(key)
+        Dim sdn As String, aacVal As String, suppAddrVal As String
+        sdn = ws.Cells(maxRow, colSDN).Value
+        aacVal = ws.Cells(maxRow, colAAC).Value
+        suppAddrVal = ws.Cells(maxRow, colSupp).Value
+        
+        Dim aacLastRow As Long
+        aacLastRow = aacWs.Cells(aacWs.Rows.Count, colDODAAC).End(xlUp).Row
+        
+        aacLocation = ""
+        Dim aacRow As Long
+        For aacRow = 2 To aacLastRow
+            If Trim(CStr(aacWs.Cells(aacRow, colDODAAC).Value)) = Trim(CStr(aacVal)) Then
+                Dim lookupLoc As String
+                lookupLoc = Trim(CStr(aacWs.Cells(aacRow, colT1_CITY).Value))
+                If InStr(UCase(lookupLoc), "APO") > 0 Or InStr(UCase(lookupLoc), "FPO") > 0 Then
+                    aacLocation = "OCONUS"
+                Else
+                    aacLocation = "CONUS"
+                End If
+                Exit For
+            End If
+        Next aacRow
+        
+        suppLocation = "CONUS"
+        If InStr(UCase(suppAddrVal), "APO") > 0 Or InStr(UCase(suppAddrVal), "FPO") > 0 Then
+            suppLocation = "OCONUS"
+        End If
+        
+        If aacLocation = "CONUS" And suppLocation = "CONUS" Then
+            finalLocation = "CONUS"
+        ElseIf aacLocation = "CONUS" And suppLocation = "OCONUS" Then
+            finalLocation = "OCONUS"
+        ElseIf aacLocation = "OCONUS" And suppLocation = "CONUS" Then
+            finalLocation = "OCONUS"
+        ElseIf aacLocation = "OCONUS" And suppLocation = "OCONUS" Then
+            finalLocation = "OCONUS (Local)"
+        Else
+            finalLocation = "Unknown"
+        End If
+        
+        conWs.Range("A" & rowNum).Value = sdn
+        conWs.Range("B" & rowNum).Value = aacVal
+        conWs.Range("C" & rowNum).Value = suppAddrVal
+        conWs.Range("D" & rowNum).Value = finalLocation
+        rowNum = rowNum + 1
+    Next key
+    
+    aacWb.Close False
+End Sub
+
+Function FindHeaderColumn(ws As Worksheet, headerName As String) As Long
+    Dim c As Range
+    For Each c In ws.Rows(1).Cells
+        If Trim(CStr(c.Value)) = headerName Then
+            FindHeaderColumn = c.Column
+            Exit Function
+        End If
+        If c.Column > 100 Then Exit For
+    Next c
+    FindHeaderColumn = 0
+End Function
